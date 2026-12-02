@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Base Rate Explorer</title>
+<meta name="description" content="Interactive base-rate explorer: drag the sliders to see how a 99% accurate filter can still raise mostly false alarms.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an explainer shown to colleagues on LinkedIn
+   IDEA a newspaper graphics-desk chart where every alarm a filter raises is one printed square
+   PICTURE a field of squares, one per alarm: teal = real catch, claret = false alarm; it redraws as sliders move
+   COLOUR pale pink #ffe3dc ground, ink #1a1817, teal #0d7680 real, claret #990f3d false
+   TYPE Libre Franklin 800 display + Libre Franklin text
+   LAYOUT laptop: finding + figures left, alarm field right, controls under it; phone: title, field, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f6e9e4);--soft:light-dark(#5a4c47,#c9b5ad);--rule:light-dark(#e7bfb4,#4a3832);--panel:light-dark(#fff1ec,#261c18);--real:light-dark(#0d7680,#3fb6bf);--false:light-dark(#990f3d,#ef5a86)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:start}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 16px}
+h1 .n{white-space:nowrap}
+.lede{color:var(--soft);font-size:17px;max-width:34em;margin:0 0 24px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-top:2px solid var(--ink)}
+.fg{padding:12px 12px 12px 0;border-bottom:1px solid var(--rule)}
+.fg b{display:block;font-size:clamp(26px,3vw,34px);font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fg span{font-size:14px;color:var(--soft)}
+.fg.r b{color:var(--real)}.fg.f b{color:var(--false)}
+.chart{display:flex;flex-direction:column;gap:10px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft)}
+.key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.fig{position:relative;height:clamp(300px,38vw,440px);border-top:2px solid var(--ink)}
+.fig canvas{position:absolute;inset:8px 0 0 0;width:100%;height:calc(100% - 8px)}
+.cap{font-size:14px;color:var(--soft);margin:0}
+.ctrl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px;background:var(--panel);border:1px solid var(--rule);padding:18px 20px;margin-top:6px}
+.ctrl label{display:block;font-size:14px;color:var(--soft)}
+.ctrl output{display:block;font-weight:700;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+.presets{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--soft)}
+button{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:transparent;border:1px solid var(--ink);padding:9px 14px;min-height:44px;cursor:pointer}
+button:hover{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--real);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+h2{font-weight:800;font-size:clamp(24px,2.6vw,30px);line-height:1.1;letter-spacing:-.02em;margin:0 0 14px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+thead th{border-bottom:2px solid var(--ink);font-size:14px;color:var(--soft);font-weight:600}
+td.r{color:var(--real);font-weight:700}td.f{color:var(--false);font-weight:700}
+.sum{margin:14px 0 0;font-size:16px}
+.sum b{white-space:nowrap}
+ol{padding-left:1.2em;margin:0}
+ol li{margin-bottom:10px}
+.foot{border-top:1px solid var(--rule);font-size:14px;color:var(--soft)}
+@media(max-width:860px){.top,.two{grid-template-columns:minmax(0,1fr)}.ctrl{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap top">
+  <div>
+    <h1>A <span class="n">99% accurate</span> filter, and only <span class="n" id="hPrec">9%</span> of its alarms are real</h1>
+    <p class="lede">Each square on the right is one prompt a safety filter flagged, out of 100,000 prompts. Move the sliders to see what happens when the harmful prompts it's looking for are rare.</p>
+    <div class="figs">
+      <div class="fg r"><b id="fTP">99</b><span>real catches</span></div>
+      <div class="fg f"><b id="fFP">999</b><span>false alarms</span></div>
+      <div class="fg"><b id="fAcc">99.0%</b><span>overall accuracy</span></div>
+      <div class="fg"><b id="fMiss">1</b><span>harmful prompts missed</span></div>
+    </div>
+  </div>
+  <div class="chart">
+    <div class="key"><span><i style="background:var(--real)"></i>Real catch</span><span><i style="background:var(--false)"></i>False alarm</span><span id="kTotal">1,098 alarms</span></div>
+    <div class="fig" id="fig"><canvas id="cv" role="img" aria-label="Grid of flagged prompts"></canvas></div>
+    <p class="cap" id="cap">Out of 100,000 prompts with 1 in 1,000 harmful.</p>
+  </div>
+</div>
+<div class="wrap">
+  <div class="ctrl">
+    <div><label for="base">How rare is harmful? <output id="oBase">1 in 1,000</output></label><input id="base" type="range" min="0.3" max="4" step="0.05" value="3"></div>
+    <div><label for="sens">Catches this share of harmful prompts <output id="oSens">99%</output></label><input id="sens" type="range" min="50" max="99.9" step="0.1" value="99"></div>
+    <div><label for="spec">Correctly passes this share of safe prompts <output id="oSpec">99%</output></label><input id="spec" type="range" min="90" max="99.99" step="0.01" value="99"></div>
+    <div class="presets"><span>Harmful rate:</span>
+      <button data-b="1">1 in 10</button><button data-b="2">1 in 100</button><button data-b="3" aria-pressed="true">1 in 1,000</button><button data-b="4">1 in 10,000</button>
+      <button id="reset">Reset to the post's example</button></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap two">
+  <div>
+    <h2>The worked sum</h2>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>Flagged</th><th>Passed</th><th>Total</th></tr></thead>
+      <tbody>
+        <tr><td>Harmful</td><td class="r" id="tTP"></td><td id="tFN"></td><td id="tH"></td></tr>
+        <tr><td>Safe</td><td class="f" id="tFP"></td><td id="tTN"></td><td id="tS"></td></tr>
+        <tr><td>Total</td><td id="tA"></td><td id="tP"></td><td>100,000</td></tr>
+      </tbody></table></div>
+    <p class="sum" id="sum"></p>
+  </div>
+  <div>
+    <h2>What to report instead of accuracy</h2>
+    <ol>
+      <li><b>Precision at your real threshold.</b> Of the things you flag, how many are right? That's the number a reviewer feels every day.</li>
+      <li><b>Precision-recall curves, not only ROC.</b> AUROC can look excellent on a rare class while precision stays poor.</li>
+      <li><b>The base rate.</b> Say what rate you tested on and what you expect in production. Precision changes with it, even when the model doesn't.</li>
+      <li><b>The cost of each mistake.</b> Sometimes the fix is a second-stage check or a human review queue, not a better model.</li>
+    </ol>
+  </div>
+</div></section>
+
+<footer class="band foot" style="padding-block:20px"><div class="wrap">Illustrative numbers, not from any real system. Made by Nicole Rekun, Statistics and Mathematics, University of Toronto.</div></footer>
+
+<script>
+{
+const N=100000,$=id=>document.getElementById(id);
+const base=$('base'),sens=$('sens'),spec=$('spec'),cv=$('cv'),fig=$('fig');
+const fmt=n=>Math.round(n).toLocaleString('en-CA');
+const pct=(x,d)=>(x*100).toFixed(d)+'%';
+let st={};
+function calc(){
+  const oneIn=Math.round(10**+base.value);
+  const H=Math.round(N/oneIn),S=N-H;
+  const TP=Math.round(H*sens.value/100),FN=H-TP;
+  const FP=Math.round(S*(1-spec.value/100)),TN=S-FP;
+  st={oneIn,H,S,TP,FN,FP,TN};
+  const A=TP+FP,prec=A?TP/A:0,acc=(TP+TN)/N;
+  const pd=prec<0.01?1:0;
+  $('hPrec').textContent=pct(prec,pd);
+  $('fTP').textContent=fmt(TP);$('fFP').textContent=fmt(FP);
+  $('fAcc').textContent=pct(acc,1);$('fMiss').textContent=fmt(FN);
+  $('kTotal').textContent=fmt(A)+' alarms';
+  $('oBase').textContent='1 in '+fmt(oneIn);
+  $('oSens').textContent=(+sens.value).toFixed(1).replace(/\.0$/,'')+'%';
+  $('oSpec').textContent=(+spec.value).toFixed(2).replace(/\.?0+$/,'')+'%';
+  $('cap').textContent='Out of 100,000 prompts with 1 in '+fmt(oneIn)+' harmful ('+fmt(H)+' harmful prompts).';
+  $('tTP').textContent=fmt(TP);$('tFN').textContent=fmt(FN);$('tH').textContent=fmt(H);
+  $('tFP').textContent=fmt(FP);$('tTN').textContent=fmt(TN);$('tS').textContent=fmt(S);
+  $('tA').textContent=fmt(A);$('tP').textContent=fmt(FN+TN);
+  $('sum').innerHTML='Precision = '+fmt(TP)+' ÷ ('+fmt(TP)+' + '+fmt(FP)+') = <b>'+pct(prec,1)+'</b>. Accuracy = ('+fmt(TP)+' + '+fmt(TN)+') ÷ 100,000 = <b>'+pct(acc,1)+'</b>.';
+  document.querySelectorAll('[data-b]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.b===+base.value)));
+  draw();
+}
+function col(v){const d=document.createElement('i');d.style.color='var('+v+')';document.body.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c}
+function draw(){
+  const r=cv.getBoundingClientRect(),W=r.width,Hh=r.height,dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=Hh*dpr;
+  const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,Hh);
+  const n=st.TP+st.FP;if(!n||W<10)return;
+  let s=Math.sqrt(W*Hh/n);let cols=Math.max(1,Math.floor(W/s));
+  while(Math.ceil(n/cols)*(W/cols)>Hh&&cols<n){cols++}
+  s=Math.min(W/cols,40);
+  const g=s>6?Math.max(1,s*0.16):(s>2.5?0.5:0),cr=col('--real'),cf=col('--false');
+  for(let i=0;i<n;i++){
+    const c=i%cols,rw=Math.floor(i/cols);
+    x.fillStyle=i<st.TP?cr:cf;
+    x.fillRect(c*s,rw*s,Math.max(0.6,s-g),Math.max(0.6,s-g));
+  }
+}
+[base,sens,spec].forEach(e=>e.addEventListener('input',calc));
+document.querySelectorAll('[data-b]').forEach(b=>b.addEventListener('click',()=>{base.value=b.dataset.b;calc()}));
+$('reset').addEventListener('click',()=>{base.value=3;sens.value=99;spec.value=99;calc()});
+const ro=new ResizeObserver(draw);ro.observe(fig);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+calc();
+}
+</script>
+
+</body>
+</html>
